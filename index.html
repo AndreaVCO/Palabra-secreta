@@ -107,10 +107,21 @@ function inicioJuego(){
    <button class="sec" id="pts">🏆 Puntos</button>
    <button class="sec" id="t15">⏱️ Contar 15 segundos</button>
    <details class="card"><summary>Reglas</summary><p>Cuela tu frase del día en la conversación (en persona o por el grupo).<br><br><b>+2</b> la dices y nadie te pilla en 15 segundos.<br><b>+1</b> pillas la frase de otro antes de los 15 segundos.<br><b>−1</b> acusas en falso.</p></details>
+   <button class="sec" id="reiniciar">🔄 Reiniciar partida</button>
    <button class="sec" id="nuevo">Nuevo juego</button>`);
+  on("reiniciar",reiniciar);
   app.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>pasar(+b.dataset.j));
   on("pts",puntos); on("t15",cronometro);
   on("nuevo",()=>{ if(confirm("¿Borrar este juego y empezar otro?")){ S=null; guardar(); document.getElementById("sub").textContent="Cuela tu frase sin que te pillen"; configurar(); } });
+}
+
+// Mismos jugadores y PIN: puntos en cero y frases barajadas de nuevo, desde hoy
+function reiniciar(){
+  if(!confirm("¿Reiniciar? Los puntos vuelven a cero y las frases se barajan. Los jugadores se mantienen.")) return;
+  S.jugadores.forEach(j=>j.puntos=0);
+  if(hoy()>S.fin){ const n=S.jugadores; S=null; guardar(); return configurar(n); }
+  S.inicio=hoy(); S.vistos={}; S.mazos=BANCO.map(mezclar);
+  guardar(); inicioJuego();
 }
 
 function pasar(i){

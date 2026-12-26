@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La palabra secreta</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1c1b33;color:#f6f2ea;font:17px/1.45 system-ui,sans-serif}
+main{max-width:440px;margin:0 auto;padding:24px 16px}
+h1{font-size:28px;margin:0 0 4px;text-align:center}
+h2{font-size:21px;margin:8px 0}
+.sub{text-align:center;color:#b9b5d6;margin:0 0 20px}
+.card{background:#2b2950;border-radius:16px;padding:18px;margin-bottom:14px;text-align:center}
+button,input{font:inherit;width:100%;border-radius:12px;padding:13px;margin:5px 0;border:0}
+button{background:#ffcb47;color:#1c1b33;font-weight:700;cursor:pointer}
+button.sec{background:#413e70;color:#f6f2ea}
+input{background:#f6f2ea;color:#1c1b33}
+label{display:block;text-align:left;font-size:14px;color:#b9b5d6;margin-top:8px}
+.row{display:flex;gap:8px}
+.phrase{font-size:27px;font-weight:800;color:#ffcb47;margin:14px 0}
+.score{display:flex;justify-content:space-between;font-size:20px;font-weight:700}
+.small{font-size:14px;color:#b9b5d6}
+details{text-align:left;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>🤫 La palabra secreta</h1>
+<p class="sub" id="sub">Cuela tu frase sin que te pillen</p>
+<div id="app"></div>
+</main>
+<script>
+// BANCO DE 50 FRASES: puedes cambiarlas. Tres niveles de dificultad.
+const BANCO = [
+ // Nivel 1: frases que pasan desapercibidas (17)
+ ["Eso pasa hasta en las mejores familias","A mí no me mires","Justo iba a decir lo mismo","Como decía mi abuela","No es por nada, pero…","Ahí está el detalle","Yo solo digo","Qué fue, pues","De ley","Ya mismo voy","Eso sí que no me lo sabía","Con razón","Así es la vida","Me late que sí","Tampoco es para tanto","Vea pues","Chuta, me olvidé"],
+ // Nivel 2: fuera de contexto (17)
+ ["Me siento como pingüino en el desierto","Eso suena a película de los 90","Falta ponerle la cereza al pastel","Piña","Esto está más enredado que audífonos en el bolsillo","Hasta las iguanas saben eso","Necesito vacaciones de mis vacaciones","Eso lo vi en un documental","Parece capítulo de telenovela","Las llamas no opinan lo mismo","Soñé con un aguacate gigante","Esto merece una banda sonora","Mi signo no me lo permite","Huele a chisme","Ni los extraterrestres lo entienden","Me voy a hacer influencer","Eso se arregla con un encebollado"],
+ // Nivel 3: frase + acción (16)
+ ["“El tiempo vuela” (rascándote la oreja)","“Qué calor hace” (con un vaso en las dos manos)","“Tengo una idea” (levantando un dedo)","“No puede ser” (tapándote la boca)","“Qué rico huele” (cerrando los ojos)","“Ya es tarde” (mirando tu muñeca sin reloj)","“Estoy pensando” (tocándote la barbilla)","“Qué sueño” (estirando los brazos)","“Escuchen bien” (dando dos palmadas)","“Yo no fui” (con las manos arriba)","“Qué frío” (abrazándote)","“Ojalá” (cruzando los dedos)","“Salud por eso” (levantando cualquier objeto)","“No veo nada” (limpiándote los ojos)","“Calma, calma” (moviendo las manos hacia abajo)","“Perfecto” (con el pulgar arriba)"]
+];
+const CLAVE = "palabraSecreta";
+const app = document.getElementById("app");
+let S = null, reloj = null;
+try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch(e) {}
+
+const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) {} };
+const esc = t => t.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const hoy = () => iso(new Date());
+const dias = (a,b) => Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const mezclar = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+function pintar(html){ clearInterval(reloj); app.innerHTML = html; scrollTo(0,0); }
+const on = (id,fn) => document.getElementById(id).onclick = fn;
+
+// Nivel según el avance del juego; no repite frases mientras alcance el banco
+function frase(i){
+  const total = dias(S.inicio,S.fin)+1;
+  const d = dias(S.inicio,hoy());
+  const nivelDe = x => Math.floor(x*3/total);
+  const nivel = nivelDe(d);
+  let antes = 0;
+  for(let x=0;x<d;x++) if(nivelDe(x)===nivel) antes++;
+  const mazo = S.mazos[nivel];
+  return mazo[(antes*S.jugadores.length+i) % mazo.length];
+}
+
+function configurar(nombres=[]){
+  const fin = new Date().getFullYear()+"-12-31";
+  pintar(`<div class="card"><h2>Jugadores (${nombres.length})</h2>
+   ${nombres.map((n,i)=>`<button class="sec" data-q="${i}">${esc(n.nombre)}${n.pin?" 🔒":""} ✕</button>`).join("")}
+   <input id="nom" placeholder="Nombre" maxlength="20">
+   <input id="pin" placeholder="PIN secreto (opcional)" inputmode="numeric" type="password" maxlength="4">
+   <button class="sec" id="add">Añadir jugador</button></div>
+   <div class="card"><label>Primer día<input type="date" id="ini" value="${hoy()}"></label>
+   <label>Último día<input type="date" id="fin" value="${fin>=hoy()?fin:hoy()}"></label>
+   <button id="go">Empezar juego</button></div>`);
+  on("add",()=>{
+    const nombre = document.getElementById("nom").value.trim();
+    if(!nombre) return alert("Escribe un nombre");
+    if(nombres.length>=8) return alert("Máximo 8 jugadores");
+    if(nombres.some(j=>j.nombre.toLowerCase()===nombre.toLowerCase())) return alert("Ese nombre ya está");
+    nombres.push({nombre,pin:document.getElementById("pin").value,puntos:0});
+    configurar(nombres);
+  });
+  app.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{nombres.splice(+b.dataset.q,1);configurar(nombres);});
+  on("go",()=>{
+    const inicio=document.getElementById("ini").value, f=document.getElementById("fin").value;
+    if(nombres.length<2) return alert("Se necesitan al menos 2 jugadores");
+    if(!inicio||!f||f<inicio) return alert("Revisa las fechas");
+    S={jugadores:nombres,inicio,fin:f,mazos:BANCO.map(mezclar),vistos:{}};
+    guardar(); inicioJuego();
+  });
+}
+
+function inicioJuego(){
+  const h=hoy(), activo = h>=S.inicio && h<=S.fin;
+  document.getElementById("sub").textContent = activo ? `Día ${dias(S.inicio,h)+1} de ${dias(S.inicio,S.fin)+1}` : h<S.inicio ? `Empieza el ${S.inicio}` : "¡Juego terminado!";
+  const vistos = S.vistos[h]||[];
+  let final="";
+  if(h>S.fin){
+    const min=Math.min(...S.jugadores.map(j=>j.puntos));
+    final=`<div class="card"><h2>Paga el primer brindis 🥂</h2><div class="phrase">${S.jugadores.filter(j=>j.puntos===min).map(j=>esc(j.nombre)).join(", ")}</div></div>`;
+  }
+  pintar(`${final}${activo?`<div class="card"><h2>¿Quién eres?</h2>${S.jugadores.map((j,i)=>`<button data-j="${i}">${esc(j.nombre)}${vistos.includes(i)?" ✓":""}</button>`).join("")}</div>`:""}
+   <button class="sec" id="pts">🏆 Puntos</button>
+   <button class="sec" id="t15">⏱️ Contar 15 segundos</button>
+   <details class="card"><summary>Reglas</summary><p>Cuela tu frase del día en la conversación (en persona o por el grupo).<br><br><b>+2</b> la dices y nadie te pilla en 15 segundos.<br><b>+1</b> pillas la frase de otro antes de los 15 segundos.<br><b>−1</b> acusas en falso.</p></details>
+   <button class="sec" id="nuevo">Nuevo juego</button>`);
+  app.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>pasar(+b.dataset.j));
+  on("pts",puntos); on("t15",cronometro);
+  on("nuevo",()=>{ if(confirm("¿Borrar este juego y empezar otro?")){ S=null; guardar(); document.getElementById("sub").textContent="Cuela tu frase sin que te pillen"; configurar(); } });
+}
+
+function pasar(i){
+  const j=S.jugadores[i];
+  pintar(`<div class="card"><h2>Pásale el celular a</h2><div class="phrase">${esc(j.nombre)}</div>
+   <p class="small">Que nadie más mire 👀</p>
+   ${j.pin?'<input id="clave" type="password" inputmode="numeric" maxlength="4" placeholder="Tu PIN">':""}
+   <button id="ver">Ver mi frase</button><button class="sec" id="volver">Volver</button></div>`);
+  on("volver",inicioJuego);
+  on("ver",()=>{
+    if(j.pin && document.getElementById("clave").value!==j.pin) return alert("PIN incorrecto");
+    const h=hoy();
+    if(h<S.inicio||h>S.fin) return inicioJuego();
+    S.vistos[h]=[...new Set([...(S.vistos[h]||[]),i])]; guardar();
+    pintar(`<div class="card"><p>Tu frase de hoy es:</p><div class="phrase">${esc(frase(i))}</div>
+     <button id="ok">Ocultar y pasar</button></div>`);
+    on("ok",inicioJuego);
+  });
+}
+
+function puntos(){
+  pintar(S.jugadores.map((j,i)=>`<div class="card"><div class="score"><span>${esc(j.nombre)}</span><span>${j.puntos}</span></div>
+    <div class="row"><button data-p="${i},2">+2</button><button data-p="${i},1">+1</button><button class="sec" data-p="${i},-1">−1</button></div></div>`).join("")+
+    `<p class="small">¿Te equivocaste? +1 y −1 se anulan entre sí.</p><button class="sec" id="volver">Volver</button>`);
+  app.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const [i,n]=b.dataset.p.split(",").map(Number);S.jugadores[i].puntos+=n;guardar();puntos();});
+  on("volver",inicioJuego);
+}
+
+function cronometro(){
+  const fin=Date.now()+15000;
+  pintar(`<div class="card"><div class="phrase" id="seg">15</div><button class="sec" id="volver">Volver</button></div>`);
+  on("volver",inicioJuego);
+  reloj=setInterval(()=>{const s=Math.max(0,Math.ceil((fin-Date.now())/1000));document.getElementById("seg").textContent=s||"¡Tiempo!";if(!s)clearInterval(reloj);},200);
+}
+
+S ? inicioJuego() : configurar();
+</script>
+</body>
+</html>
